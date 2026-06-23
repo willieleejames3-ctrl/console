@@ -1,0 +1,216 @@
+"use client";
+
+import { useState } from "react";
+import type { Task } from "@/lib/types";
+
+const PRIORITY_COLOR: Record<string, string> = {
+  high: "var(--red)",
+  med: "var(--accent)",
+  low: "var(--muted)",
+};
+
+export default function Tasks({ initial }: { initial: Task[] }) {
+  const [tasks, setTasks] = useState<Task[]>(initial);
+  const [title, setTitle] = useState("");
+  const [priority, setPriority] = useState<"low" | "med" | "high">("med");
+  const [busy, setBusy] = useState(false);
+
+  const openCount = tasks.filter((t) => !t.done).length;
+
+  async function add() {
+    if (!title.trim()) return;
+    setBusy(true);
+    const res = await fetch("/api/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, priority }),
+    });
+    if (res.ok) {
+      const created = await res.json();
+      setTasks((prev) => [created, ...prev]);
+      setTitle("");
+    }
+    setBusy(false);
+  }
+
+  async function toggle(t: Task) {
+    setTasks((prev) =>
+      prev.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x))
+    );
+    await fetch(`/api/tasks/${t.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ done: !t.done }),
+    });
+  }
+
+  async function remove(t: Task) {
+    setTasks((prev) => prev.filter((x) => x.id !== t.id));
+    await fetch(`/api/tasks/${t.id}`, { method: "DELETE" });
+  }
+
+  const sorted = [...tasks].sort((a, b) => {
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    const rank = { high: 0, med: 1, low: 2 } as const;
+    return rank[a.priority] - rank[b.priority];
+  });
+
+  return (
+    <section style={panel}>
+      <header style={panelHead}>
+        <h2 style={panelTitle}>Tasks</h2>
+        <span className="mono" style={{ color: "var(--muted)", fontSize: 12 }}>
+          {openCount} open
+        </span>
+      </header>
+
+      <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+          placeholder="What needs doing?"
+          style={input}
+        />
+        <select
+          value={priority}
+          onChange={(e) => setPriority(e.target.value as any)}
+          className="mono"
+          style={select}
+          aria-label="priority"
+        >
+          <option value="high">high</option>
+          <option value="med">med</option>
+          <option value="low">low</option>
+        </select>
+        <button onClick={add} disabled={busy} style={addBtn}>
+          Add
+        </button>
+      </div>
+
+      <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {sorted.length === 0 && (
+          <li style={empty}>Nothing here. Add the first thing that matters.</li>
+        )}
+        {sorted.map((t) => (
+          <li key={t.id} style={row}>
+            <button
+              onClick={() => toggle(t)}
+              aria-label={t.done ? "mark not done" : "mark done"}
+              style={{
+                ...checkbox,
+                borderColor: t.done ? "var(--green)" : "var(--border)",
+                background: t.done ? "var(--green)" : "transparent",
+              }}
+            >
+              {t.done ? "✓" : ""}
+            </button>
+            <span
+              style={{
+                flex: 1,
+                color: t.done ? "var(--muted)" : "var(--ink)",
+                textDecoration: t.done ? "line-through" : "none",
+                fontSize: 14,
+              }}
+            >
+              {t.title}
+            </span>
+            <span
+              className="mono"
+              style={{
+                fontSize: 11,
+                color: PRIORITY_COLOR[t.priority],
+                textTransform: "uppercase",
+              }}
+            >
+              {t.priority}
+            </span>
+            <button onClick={() => remove(t)} aria-label="delete" style={del}>
+              ✕
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const panel: React.CSSProperties = {
+  background: "var(--panel)",
+  border: "1px solid var(--border)",
+  borderRadius: 10,
+  padding: 18,
+};
+const panelHead: React.CSSProperties = {
+  display: "flex",
+  alignItems: "baseline",
+  justifyContent: "space-between",
+  marginBottom: 14,
+};
+const panelTitle: React.CSSProperties = {
+  margin: 0,
+  fontSize: 13,
+  fontWeight: 600,
+  letterSpacing: 1.5,
+  textTransform: "uppercase",
+  color: "var(--ink)",
+};
+const input: React.CSSProperties = {
+  flex: 1,
+  background: "var(--panel-2)",
+  border: "1px solid var(--border)",
+  borderRadius: 6,
+  color: "var(--ink)",
+  padding: "8px 10px",
+  fontSize: 14,
+};
+const select: React.CSSProperties = {
+  background: "var(--panel-2)",
+  border: "1px solid var(--border)",
+  borderRadius: 6,
+  color: "var(--ink)",
+  padding: "8px 6px",
+  fontSize: 12,
+};
+const addBtn: React.CSSProperties = {
+  background: "var(--accent)",
+  color: "#0e1116",
+  border: "none",
+  borderRadius: 6,
+  padding: "8px 14px",
+  fontWeight: 600,
+  cursor: "pointer",
+  fontSize: 14,
+};
+const row: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  padding: "8px 0",
+  borderBottom: "1px solid var(--border)",
+};
+const checkbox: React.CSSProperties = {
+  width: 20,
+  height: 20,
+  borderRadius: 5,
+  border: "1.5px solid",
+  color: "#0e1116",
+  cursor: "pointer",
+  fontSize: 12,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  flexShrink: 0,
+};
+const del: React.CSSProperties = {
+  background: "none",
+  border: "none",
+  color: "var(--muted)",
+  cursor: "pointer",
+  fontSize: 12,
+};
+const empty: React.CSSProperties = {
+  color: "var(--muted)",
+  fontSize: 13,
+  padding: "12px 0",
+};
